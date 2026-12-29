@@ -1,0 +1,17 @@
+name: validation
+on: {push: {branches: [validation]}}
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: |
+          set +e; pip install -q -e ".[plotly,bokeh,tests,server,code]" "pandas<3" "ruff<=0.7" 2>&1 | tail -2; export PYTHONPATH=$PWD; pip list 2>/dev/null | grep -iE '^(pandas|numpy) '
+          t() { echo "== $1"; python -m pytest -q tests/unit/block/test_colors.py tests/unit/block/test_table_formatters.py tests/unit/block/test_table.py tests/unit/block/test_table_formatter_builder.py 2>&1 | grep -E '^(FAILED|ERROR|E  )|passed|failed' | sort | uniq -c | sort -rn | head -14; }
+          python -m pytest -q tests/unit 2>&1 | tail -6 | cut -c1-150; t base; cp .validation/test_colors.txt tests/unit/block/test_colors.py; t original; for v in slices floats; do cp .validation/$v.txt pybloqs/block/colors.py; t "only $v"; done; cp .validation/colors.txt pybloqs/block/colors.py; t fixed; python -m pytest -q tests/unit 2>&1 | tail -6 | cut -c1-150
+          ruff check pybloqs/block/colors.py tests/unit/block/test_colors.py; ruff format --diff pybloqs/block/colors.py tests/unit/block/test_colors.py
